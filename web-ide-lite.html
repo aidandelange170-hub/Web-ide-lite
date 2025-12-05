@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web IDE Lite</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+        }
+
+        .container {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 250px;
+            background-color: #252526;
+            border-right: 1px solid #3c3c3c;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 10px;
+            background-color: #2d2d2d;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sidebar-title {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .new-file-btn {
+            background-color: #007acc;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .file-tree {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .file-item {
+            padding: 5px 8px;
+            cursor: pointer;
+            border-radius: 3px;
+            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+        }
+
+        .file-item:hover {
+            background-color: #2a2d2e;
+        }
+
+        .file-item.active {
+            background-color: #094771;
+        }
+
+        .file-icon {
+            margin-right: 6px;
+            width: 16px;
+            text-align: center;
+        }
+
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .editor-header {
+            padding: 8px 15px;
+            background-color: #2d2d2d;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .current-file {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .editor-status {
+            font-size: 12px;
+            color: #858585;
+        }
+
+        .editor {
+            flex: 1;
+            padding: 10px;
+        }
+
+        .CodeMirror {
+            height: 100% !important;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 14px;
+        }
+
+        .status-bar {
+            padding: 5px 15px;
+            background-color: #007acc;
+            color: white;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .auto-save-indicator {
+            color: #aaffaa;
+        }
+
+        .save-btn {
+            background-color: #005a9e;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            padding: 3px 8px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">EXPLORER</div>
+                <button class="new-file-btn" id="newFileBtn">New File</button>
+            </div>
+            <div class="file-tree" id="fileTree">
+                <!-- File tree will be populated here -->
+            </div>
+        </div>
+        
+        <div class="editor-container">
+            <div class="editor-header">
+                <div class="current-file" id="currentFile">No file selected</div>
+                <div class="editor-status" id="editorStatus">Line: 1, Column: 1</div>
+            </div>
+            <div class="editor" id="editor"></div>
+            
+            <div class="status-bar">
+                <div class="auto-save-indicator" id="autoSaveIndicator">Auto-save enabled</div>
+                <button class="save-btn" id="saveBtn">Save All</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/javascript/javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/htmlmixed/htmlmixed.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/css/css.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/python/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/edit/closebrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/edit/matchbrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/selection/active-line.min.js"></script>
+    <script>
+        // Initialize the IDE
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize CodeMirror editor
+            const editorElement = document.getElementById('editor');
+            const editor = CodeMirror(editorElement, {
+                value: '',
+                mode: 'javascript',
+                theme: 'default',
+                lineNumbers: true,
+                autoCloseBrackets: true,
+                matchBrackets: true,
+                styleActiveLine: true,
+                lineWrapping: true
+            });
+
+            // File system simulation
+            let files = JSON.parse(localStorage.getItem('ideFiles')) || {
+                'index.html': '<!DOCTYPE html>\n<html>\n<head>\n  <title>My Page</title>\n  <style>\n    body {\n      font-family: Arial, sans-serif;\n      margin: 0;\n      padding: 20px;\n    }\n  </style>\n</head>\n<body>\n  <h1>Hello, World!</h1>\n  <p>Edit this file to get started.</p>\n</body>\n</html>',
+                'script.js': '// JavaScript file\nconsole.log("Hello, World!");\n\nfunction example() {\n  return "This is a sample function";\n}',
+                'style.css': '/* CSS file */\nbody {\n  background-color: #f0f0f0;\n  color: #333;\n}\n\nh1 {\n  color: #007acc;\n}'
+            };
+
+            // Current file state
+            let currentFile = null;
+            let isDirty = false; // Tracks if current file has unsaved changes
+
+            // DOM elements
+            const fileTree = document.getElementById('fileTree');
+            const currentFileEl = document.getElementById('currentFile');
+            const editorStatus = document.getElementById('editorStatus');
+            const newFileBtn = document.getElementById('newFileBtn');
+            const saveBtn = document.getElementById('saveBtn');
+            const autoSaveIndicator = document.getElementById('autoSaveIndicator');
+
+            // Update file tree display
+            function updateFileTree() {
+                fileTree.innerHTML = '';
+                for (const filename in files) {
+                    const fileItem = document.createElement('div');
+                    fileItem.className = 'file-item';
+                    if (filename === currentFile) {
+                        fileItem.classList.add('active');
+                    }
+                    
+                    // Determine file icon based on extension
+                    let icon = '[F]'; // Default file icon
+                    if (filename.endsWith('.js')) icon = '[JS]';
+                    else if (filename.endsWith('.html')) icon = '[HTML]';
+                    else if (filename.endsWith('.css')) icon = '[CSS]';
+                    
+                    fileItem.innerHTML = `<span class="file-icon">${icon}</span>${filename}`;
+                    
+                    fileItem.addEventListener('click', () => {
+                        openFile(filename);
+                    });
+                    
+                    fileTree.appendChild(fileItem);
+                }
+            }
+
+            // Open a file in the editor
+            function openFile(filename) {
+                // Save current file if needed
+                if (currentFile && isDirty) {
+                    saveFile(currentFile);
+                }
+                
+                currentFile = filename;
+                editor.setValue(files[filename]);
+                currentFileEl.textContent = filename;
+                
+                // Set editor mode based on file extension
+                if (filename.endsWith('.js')) {
+                    editor.setOption('mode', 'javascript');
+                } else if (filename.endsWith('.html')) {
+                    editor.setOption('mode', 'htmlmixed');
+                } else if (filename.endsWith('.css')) {
+                    editor.setOption('mode', 'css');
+                } else {
+                    editor.setOption('mode', 'javascript'); // Default
+                }
+                
+                // Update UI
+                updateFileTree();
+                isDirty = false;
+                updateEditorStatus();
+            }
+
+            // Save a file
+            function saveFile(filename) {
+                if (filename) {
+                    files[filename] = editor.getValue();
+                    localStorage.setItem('ideFiles', JSON.stringify(files));
+                    isDirty = false;
+                    
+                    // Update active file in UI if needed
+                    if (filename === currentFile) {
+                        updateFileTree();
+                    }
+                }
+            }
+
+            // Create a new file
+            function createNewFile() {
+                const filename = prompt('Enter filename (e.g., new-file.js):');
+                if (filename) {
+                    if (files[filename]) {
+                        alert('File already exists!');
+                        return;
+                    }
+                    files[filename] = '';
+                    localStorage.setItem('ideFiles', JSON.stringify(files));
+                    updateFileTree();
+                    
+                    // Open the new file
+                    openFile(filename);
+                }
+            }
+
+            // Update editor status (line/column)
+            function updateEditorStatus() {
+                const cursor = editor.getCursor();
+                editorStatus.textContent = `Line: ${cursor.line + 1}, Column: ${cursor.ch + 1}`;
+            }
+
+            // Event listeners
+            editor.on('change', function() {
+                isDirty = true;
+                if (currentFile) {
+                    // Mark file as modified in the UI
+                    updateFileTree();
+                }
+            });
+
+            editor.on('cursorActivity', updateEditorStatus);
+
+            newFileBtn.addEventListener('click', createNewFile);
+
+            saveBtn.addEventListener('click', function() {
+                if (currentFile) {
+                    saveFile(currentFile);
+                    autoSaveIndicator.textContent = 'Saved just now';
+                    setTimeout(() => {
+                        autoSaveIndicator.textContent = 'Auto-save enabled';
+                    }, 2000);
+                }
+            });
+
+            // Auto-save functionality
+            setInterval(() => {
+                if (currentFile && isDirty) {
+                    saveFile(currentFile);
+                    autoSaveIndicator.textContent = 'Auto-saved';
+                    setTimeout(() => {
+                        autoSaveIndicator.textContent = 'Auto-save enabled';
+                    }, 2000);
+                }
+            }, 30000); // Auto-save every 30 seconds
+
+            // Initialize
+            updateFileTree();
+            
+            // Open the first file if available
+            const firstFile = Object.keys(files)[0];
+            if (firstFile) {
+                openFile(firstFile);
+            }
+        });
+    </script>
+</body>
+</html>
